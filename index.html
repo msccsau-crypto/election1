@@ -433,6 +433,85 @@
       color: var(--primary);
     }
 
+    /* Welcome Notice Popup */
+    .notice-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.62);
+      z-index: 150;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      backdrop-filter: blur(2px);
+    }
+
+    .notice-backdrop.open {
+      display: flex;
+    }
+
+    .notice-card {
+      position: relative;
+      background: #ffffff;
+      border-radius: 14px;
+      padding: 22px 20px 18px;
+      max-width: 400px;
+      width: 100%;
+      box-shadow: 0 20px 44px rgba(15, 23, 42, 0.28);
+      border-top: 4px solid var(--accent);
+      animation: popIn 0.2s ease-out;
+    }
+
+    @keyframes popIn {
+      from { transform: scale(0.94); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    .notice-close {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 30px;
+      height: 30px;
+      min-width: 30px;
+      padding: 0;
+      border-radius: 50%;
+      background: #f1f5f9;
+      color: #334155;
+      font-size: 1.15rem;
+      font-weight: 700;
+      line-height: 1;
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+
+    .notice-close:hover {
+      background: #e2e8f0;
+      color: #0f172a;
+    }
+
+    .notice-badge {
+      display: inline-block;
+      background: #ccfbf1;
+      color: #0f766e;
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+    }
+
+    .notice-card p {
+      font-size: 0.94rem;
+      line-height: 1.55;
+      color: var(--text);
+      font-weight: 500;
+      margin-top: 2px;
+      padding-right: 14px;
+    }
+
     /* Photo Zoom Modal */
     .modal-backdrop {
       display: none;
@@ -722,10 +801,20 @@
 
   <footer>
     <div class="footer-inner">
-      <span ><strong>&copy 2026 Designed and Developed by Upendra </strong></span>
+      <span><strong>&copy 2026 Designed and Developed by Upendra</strong></span>
       
-    </div>
   </footer>
+
+  <!-- Page Load / Refresh Notice Popup -->
+  <div class="notice-backdrop open" id="welcomeNoticeModal" role="dialog" aria-modal="true" aria-label="Important Notice">
+    <div class="notice-card">
+      <button type="button" class="notice-close" id="closeNoticeBtn" aria-label="Close notice">&times;</button>
+      <span class="notice-badge">Important Notice</span>
+      <p>
+        This is Voter ID based details, not Aadhaar based. Please try to find your details with Voter ID or House Number on voter card for accurate results.
+      </p>
+    </div>
+  </div>
 
   <!-- Photo Zoom Modal -->
   <div class="modal-backdrop" id="photoModal">
@@ -977,25 +1066,16 @@
         e.currentTarget.classList.remove("open");
       }
     });
-
-    function getOrCreateDeviceId() {
-      const STORAGE_KEY = "patharlapalli_voter_session_id";
-      try { localStorage.removeItem("patharlapalli_voter_device_id"); } catch (e) {}
-      let id = null;
+function getOrCreateDeviceId() {
       try {
-        id = sessionStorage.getItem(STORAGE_KEY);
-        if (!id) {
-          id = (window.crypto && crypto.randomUUID)
-            ? crypto.randomUUID()
-            : ("ses-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10));
-          sessionStorage.setItem(STORAGE_KEY, id);
-        }
-      } catch (e) {
-        id = "ses-" + Math.random().toString(36).slice(2, 12);
-      }
-      return id;
-    }
+        localStorage.removeItem("patharlapalli_voter_device_id");
+        sessionStorage.removeItem("patharlapalli_voter_session_id");
+      } catch (e) {}
 
+      return (window.crypto && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : ("visit-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10));
+    }
     async function registerDeviceView() {
       try {
         const res = await fetch(`${API_BASE}/api/views/register`, {
@@ -1013,6 +1093,30 @@
         // Ignore if offline
       }
     }
+
+    const welcomeNoticeModal = document.getElementById("welcomeNoticeModal");
+    const closeNoticeBtn = document.getElementById("closeNoticeBtn");
+
+    function closeWelcomeNotice() {
+      if (welcomeNoticeModal) welcomeNoticeModal.classList.remove("open");
+    }
+
+    if (closeNoticeBtn) {
+      closeNoticeBtn.addEventListener("click", closeWelcomeNotice);
+    }
+
+    if (welcomeNoticeModal) {
+      welcomeNoticeModal.addEventListener("click", (e) => {
+        if (e.target.id === "welcomeNoticeModal") closeWelcomeNotice();
+      });
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeWelcomeNotice();
+        document.getElementById("photoModal").classList.remove("open");
+      }
+    });
 
     window.addEventListener("DOMContentLoaded", () => {
       registerDeviceView();
