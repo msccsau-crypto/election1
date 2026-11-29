@@ -17,14 +17,15 @@ import uvicorn
 XLSX_FILE = "voter_list.xlsx"
 PHOTOS_FOLDER = "voter_photos"
 INDEX_HTML_FILE = "index.html"
-VIEWS_COLUMN_HEADER = "VIEWS"  # Single specified column in your .xlsx sheet (Row 1 = VIEWS, Row 2 = count)
+VIEWS_COLUMN_HEADER = "VIEWS"
 
 # Pre-indexed in-memory stores (Read-only after startup = zero locks for 100+ concurrent users)
 VOTERS_BY_ID: dict[int, dict] = {}
-VOTERS_INDEX: list[tuple[dict, str, str, str, str]] = []
+# Tuple: (public_dict, name_lower, rel_lower, hno_lower, epic_lower, ward_str)
+VOTERS_INDEX: list[tuple[dict, str, str, str, str, str]] = []
 DEFAULT_TOP_100: list[dict] = []
 
-# Session-based view counter synced to the single cell (Row 2 of VIEWS column) in XLSX_FILE
+# Session-based view counter synced to Row 2 of VIEWS column in XLSX_FILE
 UNIQUE_SESSIONS: set[str] = set()
 TOTAL_VIEWS_COUNT: int = 0
 VIEWS_COL_INDEX: int = 10
@@ -64,7 +65,6 @@ def sync_views_to_xlsx():
         wb.close()
         os.replace(tmp_xlsx, XLSX_FILE)
     except PermissionError:
-        # Skips silently if the .xlsx is currently open in Excel on your local PC
         pass
     except Exception as e:
         print(f"[XLSX Views Sync Warning]: {e}")
@@ -80,8 +80,16 @@ def schedule_views_xlsx_sync():
     SYNC_TIMER.start()
 
 
+def clean_cell_str(val) -> str:
+    if val is None:
+        return ""
+    if isinstance(val, float) and val.is_integer():
+        return str(int(val))
+    return str(val).strip()
+
+
 def load_xlsx_into_ram():
-    """Loads the .xlsx voter sheet AND reads the initial view count from Row 2 of the VIEWS column."""
+    """Loads the .xlsx voter sheet (including WARD & VIEWS) into RAM at startup."""
     global VOTERS_BY_ID, VOTERS_INDEX, DEFAULT_TOP_100, TOTAL_VIEWS_COUNT, VIEWS_COL_INDEX
 
     if not os.path.exists(XLSX_FILE):
@@ -104,14 +112,17 @@ def load_xlsx_into_ram():
                 return idx
         return fallback
 
+    # Exact column mapping matching your sheet:
+    # A(0): G.P.O.V No | B(1): VOTER NAME | C(2): FATHER/HUSBAND | D(3): AGE | E(4): GENDER
+    # F(5): VOTER ID   | G(6): H NO       | H(7): PHOTO          | I(8): WARD| J(9): VIEWS
     col_gpov = find_col(["G.P.O", "GPOV", "LINE", "UNIQUE"], 0)
     col_name = find_col(["VOTER NAME", "NAME"], 1)
     col_rel = find_col(["FATHER", "HUSBAND", "RELATION"], 2)
-    col_gender = find_col(["GENDER", "SEX"], 3)
-    col_hno = find_col(["H NO", "H.NO", "HOUSE"], 5)
-    col_epic = find_col(["VOTER ID", "EPIC"], 6)
+    col_gender = find_col(["GENDER", "SEX"], 4)
+    col_epic = find_col(["VOTER ID", "EPIC"], 5)
+    col_hno = find_col(["H NO", "H.NO", "HOUSE"], 6)
+    col_ward = find_col(["WARD"], 8)
 
-    # Locate the single VIEWS column (or assign the next empty column after existing headers)
     if VIEWS_COLUMN_HEADER in headers:
         col_views_zero = headers.index(VIEWS_COLUMN_HEADER)
         VIEWS_COL_INDEX = col_views_zero + 1
@@ -126,7 +137,6 @@ def load_xlsx_into_ram():
         if not row:
             continue
 
-        # Read the single-row view count from Row 2 of the VIEWS column
         if first_data_row:
             first_data_row = False
             if col_views_zero != -1 and col_views_zero < len(row) and row[col_views_zero] is not None:
@@ -138,21 +148,20 @@ def load_xlsx_into_ram():
         if row[col_gpov] is None:
             continue
         try:
-            gpov_no = int(str(row[col_gpov]).strip())
+            gpov_no = int(float(str(row[col_gpov]).strip()))
         except ValueError:
             continue
 
-        voter_name = str(row[col_name] or "").strip() if col_name < len(row) else ""
-        relation_name = str(row[col_rel] or "").strip() if col_rel < len(row) else ""
-        gender = str(row[col_gender] or "").strip().upper() if col_gender < len(row) else ""
-
-        raw_hno = row[col_hno] if col_hno < len(row) and row[col_hno] is not None else ""
-        house_no = str(int(raw_hno)) if isinstance(raw_hno, float) and raw_hno.is_integer() else str(raw_hno).strip()
-
-        voter_id = str(row[col_epic] or "").strip() if col_epic < len(row) else ""
+        voter_name = clean_cell_str(row[col_name]) if col_name < len(row) else ""
+        relation_name = clean_cell_str(row[col_rel]) if col_rel < len(row) else ""
+        gender = clean_cell_str(row[col_gender]).upper() if col_gender < len(row) else ""
+        voter_id = clean_cell_str(row[col_epic]) if col_epic < len(row) else ""
+        house_no = clean_cell_str(row[col_hno]) if col_hno < len(row) else ""
+        ward_no = clean_cell_str(row[col_ward]) if col_ward < len(row) else ""
 
         temp_map[gpov_no] = {
             "gpov_no": gpov_no,
+            "ward_no": ward_no,
             "gender": gender,
             "voter_name": voter_name,
             "relation_name": relation_name,
@@ -162,7 +171,6 @@ def load_xlsx_into_ram():
 
     wb.close()
 
-    # If the VIEWS column didn't exist yet in the .xlsx, create it with 0 in Row 2
     if col_views_zero == -1:
         sync_views_to_xlsx()
 
@@ -175,6 +183,7 @@ def load_xlsx_into_ram():
             temp_map[gid]["relation_name"].lower(),
             temp_map[gid]["house_no"].lower(),
             temp_map[gid]["voter_id"].lower(),
+            temp_map[gid]["ward_no"].lower(),
         )
         for gid in sorted_ids
     ]
@@ -220,10 +229,6 @@ def health_check():
 
 @app.post("/api/views/register")
 def register_session_view(payload: VisitPayload):
-    """
-    Increments TOTAL_VIEWS_COUNT by 1 per new browser session and persists
-    it into the single cell (Row 2 of the VIEWS column) in the .xlsx file.
-    """
     global TOTAL_VIEWS_COUNT
     session_id = (payload.device_id or "").strip()[:64]
     if not session_id:
@@ -246,6 +251,7 @@ def register_session_view(payload: VisitPayload):
 @app.get("/api/voters/search")
 def search_voters(
     gpov_no: Optional[int] = Query(None),
+    ward_no: Optional[str] = Query(None),
     gender: Optional[str] = Query(None),
     voter_name: Optional[str] = Query(None),
     relation_name: Optional[str] = Query(None),
@@ -253,13 +259,14 @@ def search_voters(
     voter_id: Optional[str] = Query(None),
     default_limit: Optional[int] = Query(None),
 ):
+    q_ward = ward_no.strip().lower() if ward_no else ""
     q_gender = gender.strip().upper() if gender else ""
     q_name = voter_name.strip().lower() if voter_name else ""
     q_rel = relation_name.strip().lower() if relation_name else ""
     q_hno = house_no.strip().lower() if house_no else ""
     q_epic = voter_id.strip().lower() if voter_id else ""
 
-    has_other_filters = bool(q_gender or q_name or q_rel or q_hno or q_epic)
+    has_other_filters = bool(q_ward or q_gender or q_name or q_rel or q_hno or q_epic)
 
     if gpov_no is None and not has_other_filters:
         if default_limit == 100:
@@ -271,8 +278,10 @@ def search_voters(
         return [rec] if rec else []
 
     results = []
-    for public_rec, s_name, s_rel, s_hno, s_epic in VOTERS_INDEX:
+    for public_rec, s_name, s_rel, s_hno, s_epic, s_ward in VOTERS_INDEX:
         if gpov_no is not None and public_rec["gpov_no"] != gpov_no:
+            continue
+        if q_ward and s_ward != q_ward:
             continue
         if q_gender and public_rec["gender"] != q_gender:
             continue

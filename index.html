@@ -46,7 +46,7 @@
     }
 
     .header-inner {
-      max-width: 1200px;
+      max-width: 1240px;
       margin: 0 auto;
       display: flex;
       align-items: center;
@@ -104,7 +104,7 @@
     main.container {
       flex: 1;
       width: 100%;
-      max-width: 1200px;
+      max-width: 1240px;
       margin: 20px auto 32px;
       padding: 0 14px;
     }
@@ -120,7 +120,7 @@
 
     .search-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(4, 1fr);
       gap: 14px;
     }
 
@@ -308,6 +308,16 @@
       font-size: 0.92rem;
     }
 
+    .ward-chip {
+      display: inline-block;
+      background: #ccfbf1;
+      color: #0f766e;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 7px;
+      font-size: 0.86rem;
+    }
+
     .gender-pill {
       display: inline-block;
       padding: 3px 10px;
@@ -401,23 +411,26 @@
 
     /* Footer */
     footer {
-      background:var(--primary-hover);
+      background: #ffffff;
       border-top: 1px solid var(--border);
       padding: 16px 18px;
       margin-top: auto;
     }
 
     .footer-inner {
-      max-width: 1200px;
+      max-width: 1240px;
       margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
       gap: 8px;
       font-size: 0.82rem;
-      color:white ;
-      text-align: center;
+      color: var(--muted);
     }
 
     .footer-inner strong {
-      color: white;
+      color: var(--primary);
     }
 
     /* Photo Zoom Modal */
@@ -492,7 +505,7 @@
     /* ============================================================
        TABLET & MOBILE RESPONSIVE VIEW
        ============================================================ */
-    @media (max-width: 900px) {
+    @media (max-width: 960px) {
       .search-grid {
         grid-template-columns: repeat(2, 1fr);
       }
@@ -615,7 +628,7 @@
   </header>
 
   <main class="container">
-    <!-- 6 Optional Search Fields -->
+    <!-- 7 Optional Search Fields -->
     <section class="search-panel">
       <form id="searchForm" autocomplete="off">
         <div class="search-grid">
@@ -625,7 +638,12 @@
           </div>
 
           <div class="field-group">
-            <label for="gender">2. Gender</label>
+            <label for="wardNo">2. Ward No</label>
+            <input type="number" id="wardNo" name="ward_no" placeholder="e.g. 1, 2, 3" min="1" />
+          </div>
+
+          <div class="field-group">
+            <label for="gender">3. Gender</label>
             <select id="gender" name="gender">
               <option value="">All Genders</option>
               <option value="MALE">MALE</option>
@@ -634,22 +652,22 @@
           </div>
 
           <div class="field-group">
-            <label for="voterName">3. Voter Name</label>
+            <label for="voterName">4. Voter Name</label>
             <input type="text" id="voterName" name="voter_name" placeholder="Partial or full name..." />
           </div>
 
           <div class="field-group">
-            <label for="relationName">4. Father / Husband Name</label>
+            <label for="relationName">5. Father / Husband Name</label>
             <input type="text" id="relationName" name="relation_name" placeholder="Father or husband name..." />
           </div>
 
           <div class="field-group">
-            <label for="houseNo">5. House Number</label>
-            <input type="text" id="houseNo" name="house_no" placeholder="e.g. 1-45, 2-10/A" />
+            <label for="houseNo">6. House Number</label>
+            <input type="text" id="houseNo" name="house_no" placeholder="e.g. 1-17, 1-1A" />
           </div>
 
           <div class="field-group">
-            <label for="voterId">6. Voter ID</label>
+            <label for="voterId">7. Voter ID</label>
             <input type="text" id="voterId" name="voter_id" placeholder="e.g. WIA1055038" />
           </div>
         </div>
@@ -675,6 +693,7 @@
           <thead>
             <tr>
               <th class="center">G.P.VOTER LINE NUMBER</th>
+              <th class="center">Ward</th>
               <th class="center">Gender</th>
               <th>Voter Name</th>
               <th>Father / Husband Name</th>
@@ -685,7 +704,7 @@
           </thead>
           <tbody id="resultsBody">
             <tr>
-              <td colspan="7" class="empty-state">
+              <td colspan="8" class="empty-state">
                 Loading first 100 voters...
               </td>
             </tr>
@@ -703,8 +722,8 @@
 
   <footer>
     <div class="footer-inner">
-      <span><strong>&copy; 2026 Design & Developed by Upendra</strong></span>
-      <span></span>
+      <span ><strong>&copy 2026 Designed and Developed by Upendra </strong></span>
+      
     </div>
   </footer>
 
@@ -833,7 +852,7 @@
       if (sorted.length === 0) {
         resultsBody.innerHTML = `
           <tr>
-            <td colspan="7" class="empty-state">No matching voters found for the given filter(s).</td>
+            <td colspan="8" class="empty-state">No matching voters found for the given filter(s).</td>
           </tr>`;
         return;
       }
@@ -850,6 +869,7 @@
 
         tr.innerHTML = `
           <td class="center" data-label="G.P.VOTER LINE NUMBER"><span class="gpo-chip">${escapeHtml(voter.gpov_no)}</span></td>
+          <td class="center" data-label="Ward"><span class="ward-chip">Ward ${escapeHtml(voter.ward_no || "-")}</span></td>
           <td class="center" data-label="Gender"><span class="gender-pill ${genderClass}">${escapeHtml(genderUpper || "-")}</span></td>
           <td data-label="Voter Name"><strong>${escapeHtml(voter.voter_name)}</strong></td>
           <td data-label="Father / Husband Name">${escapeHtml(voter.relation_name)}</td>
@@ -870,7 +890,7 @@
         imgEl.addEventListener("click", () => {
           document.getElementById("modalImg").src = imgEl.src;
           document.getElementById("modalName").textContent = `${voter.voter_name} (Line #${voter.gpov_no})`;
-          document.getElementById("modalMeta").textContent = `${voter.relation_name} | ${genderUpper} | H.No: ${voter.house_no || "-"} | Voter ID: ${voter.voter_id}`;
+          document.getElementById("modalMeta").textContent = `Ward ${voter.ward_no || "-"} | ${voter.relation_name} | ${genderUpper} | H.No: ${voter.house_no || "-"} | Voter ID: ${voter.voter_id}`;
           document.getElementById("photoModal").classList.add("open");
         });
 
@@ -885,7 +905,7 @@
       if (resetPage) currentPage = 1;
 
       const params = new URLSearchParams();
-      const fields = ["gpovNo", "gender", "voterName", "relationName", "houseNo", "voterId"];
+      const fields = ["gpovNo", "wardNo", "gender", "voterName", "relationName", "houseNo", "voterId"];
 
       fields.forEach(id => {
         const el = document.getElementById(id);
@@ -915,7 +935,7 @@
         showToast("Backend API offline (/api/voters/search)", true);
         resultsBody.innerHTML = `
           <tr>
-            <td colspan="7" class="empty-state">Backend API offline (/api/voters/search). Check your server connection.</td>
+            <td colspan="8" class="empty-state">Backend API offline (/api/voters/search). Check your server connection.</td>
           </tr>`;
       }
     }
@@ -963,12 +983,12 @@
       try { localStorage.removeItem("patharlapalli_voter_device_id"); } catch (e) {}
       let id = null;
       try {
-        id = localStorage.getItem(STORAGE_KEY);
+        id = sessionStorage.getItem(STORAGE_KEY);
         if (!id) {
           id = (window.crypto && crypto.randomUUID)
             ? crypto.randomUUID()
             : ("ses-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10));
-          localStorage.setItem(STORAGE_KEY, id);
+          sessionStorage.setItem(STORAGE_KEY, id);
         }
       } catch (e) {
         id = "ses-" + Math.random().toString(36).slice(2, 12);
